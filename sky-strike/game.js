@@ -4,6 +4,7 @@
   const clamp = Phaser.Math.Clamp;
   const stages = ['碧潮群岛', '远洋航道', '风暴海峡'];
   const bosses = ['赤翼', '雷暴', '黑曜'];
+  const weapons = ['VULCAN', 'SPREAD', 'PLASMA'];
   const scoreText = n => String(n).padStart(7, '0');
   const read = (key, fallback) => {
     try { return localStorage.getItem('sky.' + key) ?? fallback; }
@@ -53,6 +54,7 @@
       this.best = Number(read('best', 0)) || 0;
       this.route = new SkyMap(this);
       this.shots = this.physics.add.group({ maxSize: 240 });
+      this.missiles = this.physics.add.group({ maxSize: 80 });
       this.rounds = this.physics.add.group({ maxSize: 360 });
       this.fleet = this.physics.add.group();
       this.drops = this.physics.add.group();
@@ -66,7 +68,13 @@
         if (!shot.active || !enemy.active || enemy.y < 0) return;
         this.spark(shot.x, shot.y - 6 * this.unit, 3, 0x83edff);
         this.recycle(shot);
-        this.damage(enemy, 1);
+        this.damage(enemy, shot.damage || 1);
+      });
+      this.physics.add.overlap(this.missiles, this.fleet, (missile, enemy) => {
+        if (!missile.active || !enemy.active || enemy.y < 0) return;
+        this.explode(missile.x, missile.y, .42);
+        this.recycle(missile);
+        this.damage(enemy, missile.damage || 3);
       });
       this.physics.add.overlap(this.hero, this.rounds, (_, shot) => {
         this.recycle(shot);
@@ -88,7 +96,7 @@
       this.h = height;
       this.unit = clamp(Math.min(width / 480, height / 820), .54, 1.55);
       this.route.resize(width, height);
-      for (const group of [this.shots, this.rounds, this.drops, this.fleet]) {
+      for (const group of [this.shots, this.missiles, this.rounds, this.drops, this.fleet]) {
         for (const obj of group.getChildren()) {
           if (!obj.active) continue;
           obj.x *= width / oldW;
@@ -125,9 +133,11 @@
       this.mode = 'play';
       this.score = 0;
       this.power = 1;
+      this.weapon = 0;
       this.lives = 3;
       this.bombs = 3;
       this.elapsed = this.cooldown = this.immune = this.kills = this.bombLock = 0;
+      this.missileCooldown = .9;
       this.drag = null;
       this.hero.enableBody(true, this.w / 2, this.h * .79, true, true).setAlpha(1).setAngle(0);
       this.exhaust.forEach(jet => jet.setVisible(true));
@@ -165,7 +175,7 @@
     clearField() {
       this.fleet.getChildren().slice().forEach(e => this.removeEnemy(e));
       this.drops.clear(true, true);
-      for (const group of [this.rounds, this.shots]) {
+      for (const group of [this.rounds, this.shots, this.missiles]) {
         group.getChildren().forEach(s => { if (s.active) this.recycle(s); });
       }
       this.boss = null;
@@ -182,6 +192,7 @@
     }
     bindControls() {
       const canvas = this.game.canvas;
+      canvas.setAttribute('draggable', 'false');
       const soundIcon = () => this.button('sound', this.audio.enabled ? 'volume-2' : 'volume-x', this.audio.enabled ? '关闭音效' : '开启音效');
       soundIcon();
       $('sound').onclick = () => {
@@ -226,6 +237,7 @@
       window.addEventListener('keyup', e => this.keys.delete(e.code));
       canvas.addEventListener('pointerdown', e => {
         if (this.mode !== 'play' || this.drag || e.button !== 0) return;
+        e.preventDefault();
         this.takeOver();
         canvas.setPointerCapture(e.pointerId);
         this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, targetX: this.hero.x, targetY: this.hero.y };
@@ -233,14 +245,25 @@
       canvas.addEventListener('pointermove', e => {
         const d = this.drag;
         if (!d || d.id !== e.pointerId) return;
+        e.preventDefault();
         d.targetX = clamp(d.targetX + (e.clientX - d.x) * 1.2, 32 * this.unit, this.w - 32 * this.unit);
         d.targetY = clamp(d.targetY + (e.clientY - d.y) * 1.2, 65 * this.unit, this.h - 48 * this.unit);
         d.x = e.clientX;
         d.y = e.clientY;
       });
-      canvas.addEventListener('lostpointercapture', e => {
-        if (this.drag?.id === e.pointerId) this.drag = null;
-      });
+      const releaseDrag = e => {
+        if (!this.drag || (e.pointerId != null && this.drag.id !== e.pointerId)) return;
+        const id = this.drag.id;
+        this.drag = null;
+        if (canvas.hasPointerCapture?.(id)) canvas.releasePointerCapture(id);
+      };
+      canvas.addEventListener('pointerup', releaseDrag);
+      canvas.addEventListener('pointercancel', releaseDrag);
+      canvas.addEventListener('lostpointercapture', releaseDrag);
+      window.addEventListener('pointerup', releaseDrag);
+      window.addEventListener('pointercancel', releaseDrag);
+      canvas.addEventListener('contextmenu', e => e.preventDefault());
+      canvas.addEventListener('dragstart', e => e.preventDefault());
       const blur = () => {
         this.keys.clear();
         this.drag = null;
@@ -288,6 +311,7 @@
       }
       $('score').textContent = scoreText(this.score);
       $('best').textContent = scoreText(this.best);
+      $('weapon').textContent = weapons[this.weapon];
       $('level').textContent = `LV.${this.power}`;
       $('stock').textContent = this.bombs;
       $('bomb').disabled = !this.bombs;
@@ -399,23 +423,77 @@
       if (!s) return;
       s.enableBody(true, x, y, true, true).setDepth(5);
       this.size(s, 24, 24, .47, .47);
+      s.damage = 0;
       s.setVelocity(Math.sin(angle) * speed, Math.cos(angle) * speed);
     }
     recycle(s) { s.disableBody(true, true); }
     volley(y) {
-      const spread = [[-13, 0], [13, 0]];
-      if (this.power >= 2) spread.push([0, 0]);
-      if (this.power >= 3) spread.push([-27, -.14], [27, .14]);
-      if (this.power >= 4) spread.push([-35, -.27], [35, .27]);
-      if (this.power >= 5) spread.push([-18, -.065], [18, .065]);
-      for (const [dx, slope] of spread) {
-        const x = this.hero.x + dx * this.unit;
-        const key = slope ? 'tracer' : 'laser';
-        const s = this.shots.get(x, y, key);
-        if (!s) return;
-        s.setTexture(key).enableBody(true, x, y, true, true).setDepth(4).setRotation(slope);
-        this.size(s, 19, 49, .48, .69);
-        s.setVelocity(this.h * slope * 1.02, -this.h * 1.02);
+      if (this.weapon === 0) {
+        const spread = [[-13, 0], [13, 0]];
+        if (this.power >= 2) spread.push([0, 0]);
+        if (this.power >= 3) spread.push([-27, -.14], [27, .14]);
+        if (this.power >= 4) spread.push([-35, -.27], [35, .27]);
+        if (this.power >= 5) spread.push([-18, -.065], [18, .065]);
+        for (const [dx, slope] of spread) {
+          this.playerShot(this.hero.x + dx * this.unit, y, slope ? 'tracer' : 'vulcan', slope, 1, 19, 49);
+        }
+      } else if (this.weapon === 1) {
+        const count = 3 + Math.floor((this.power - 1) * 1.25);
+        for (let i = 0; i < count; i++) {
+          const slope = (i - (count - 1) / 2) * .12;
+          this.playerShot(this.hero.x, y, 'tracer', slope, 1, 19, 49);
+        }
+      } else {
+        const count = this.power >= 4 ? 3 : this.power >= 2 ? 2 : 1;
+        for (let i = 0; i < count; i++) {
+          const dx = (i - (count - 1) / 2) * 24;
+          this.playerShot(this.hero.x + dx * this.unit, y, 'plasma', 0, 2, 28, 70);
+        }
+      }
+    }
+    playerShot(x, y, key, slope, damage, width, height) {
+      const s = this.shots.get(x, y, key);
+      if (!s) return;
+      s.setTexture(key).enableBody(true, x, y, true, true).setDepth(4).setRotation(slope);
+      this.size(s, width, height, .48, .69);
+      s.damage = damage;
+      s.setVelocity(this.h * slope * 1.02, -this.h * (key === 'plasma' ? .82 : 1.02));
+    }
+    launchMissiles() {
+      if (this.power < 3) return;
+      for (const side of [-1, 1]) {
+        const x = this.hero.x + side * 22 * this.unit;
+        const missile = this.missiles.get(x, this.hero.y - 18 * this.unit, 'missile');
+        if (!missile) return;
+        missile.setTexture('missile').enableBody(true, x, this.hero.y - 18 * this.unit, true, true).setDepth(5);
+        this.size(missile, 18, 36, .52, .7);
+        missile.speed = this.h * .58;
+        missile.turn = 2.8;
+        missile.damage = 3;
+        missile.target = this.closestEnemy(missile.x, missile.y);
+        missile.setRotation(0).setVelocity(side * this.h * .18, -missile.speed);
+      }
+    }
+    closestEnemy(x, y) {
+      let best = null, distance = Infinity;
+      for (const enemy of this.fleet.getChildren()) {
+        if (!enemy.active || enemy.y < 0) continue;
+        const d = Phaser.Math.Distance.Between(x, y, enemy.x, enemy.y);
+        if (d < distance) { distance = d; best = enemy; }
+      }
+      return best;
+    }
+    guideMissiles(dt) {
+      for (const missile of this.missiles.getChildren()) {
+        if (!missile.active) continue;
+        const target = missile.target?.active ? missile.target : this.closestEnemy(missile.x, missile.y);
+        if (!target) continue;
+        missile.target = target;
+        const desired = Phaser.Math.Angle.Between(missile.x, missile.y, target.x, target.y);
+        const current = Math.atan2(missile.body.velocity.y, missile.body.velocity.x);
+        const delta = Phaser.Math.Angle.Wrap(desired - current);
+        const angle = current + clamp(delta, -missile.turn * dt, missile.turn * dt);
+        missile.setVelocity(Math.cos(angle) * missile.speed, Math.sin(angle) * missile.speed).setRotation(angle + Math.PI / 2);
       }
     }
     drop(x, y, key) {
@@ -428,12 +506,16 @@
       const power = d.texture.key === 'P';
       let bonus = false;
       if (power && this.power < 5) this.power++;
+      else if (power) {
+        this.weapon = (this.weapon + 1) % weapons.length;
+        this.message(`武器切换  ${weapons[this.weapon]}`);
+      }
       else if (!power && this.bombs < 5) this.bombs++;
       else bonus = true;
       d.destroy();
       this.score += bonus ? 1000 : 250;
       this.audio.chime();
-      this.message(bonus ? '+1,000' : power ? `火力升级  LV.${this.power}` : '炸弹 +1');
+      if (!power || this.power < 5) this.message(bonus ? '+1,000' : power ? `火力升级  LV.${this.power}` : '炸弹 +1');
       this.renderHud();
     }
     damage(e, amount) {
@@ -451,7 +533,9 @@
       this.kills++;
       if (isBoss) {
         this.boss = null;
-        this.rounds.getChildren().forEach(s => { if (s.active) this.recycle(s); });
+        for (const group of [this.rounds, this.missiles]) {
+          group.getChildren().forEach(s => { if (s.active) this.recycle(s); });
+        }
         $('boss').hidden = true;
         this.phase = 'clear';
         this.transitionAt = this.elapsed + 2.6;
@@ -549,6 +633,11 @@
         this.volley(p.y - 40 * u);
         if (!this.demo) this.audio.tone(810, 150, .085, .015, 'triangle');
       }
+      this.missileCooldown -= dt;
+      if (!this.demo && this.missileCooldown <= 0) {
+        this.launchMissiles();
+        this.missileCooldown = Math.max(.72, 1.45 - this.power * .08);
+      }
     }
     progress() {
       if (this.phase === 'waves') {
@@ -586,11 +675,12 @@
       this.progress();
       if (this.mode !== 'play') return;
       this.pilot(dt);
+      this.guideMissiles(dt);
       for (const e of this.fleet.getChildren().slice()) {
         if (e.flashEnd && this.elapsed >= e.flashEnd) { e.clearTint(); e.flashEnd = 0; }
         this.fly(e, dt);
       }
-      for (const group of [this.shots, this.rounds]) {
+      for (const group of [this.shots, this.missiles, this.rounds]) {
         for (const s of group.getChildren()) {
           if (s.active && (s.y < -45 || s.y > this.h + 45 || s.x < -35 || s.x > this.w + 35)) this.recycle(s);
         }
@@ -604,6 +694,7 @@
 
   new Phaser.Game({
     type: Phaser.CANVAS, parent: 'world', backgroundColor: '#087699',
+    render: { clearBeforeRender: true, antialias: true },
     scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
     physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 0 } } },
     audio: { noAudio: true }, scene: Battle, banner: false

@@ -131,6 +131,26 @@ const SkyArt = (() => {
         glow(c, 0, -24, 13, ['#fff', tone + 'cc', tone + '00']);
       });
     }
+    texture(scene, 'vulcan', 20, 48, c => {
+      c.shadowBlur = 11;
+      c.shadowColor = '#ffb21c';
+      shape(c, 'M0 -23Q7 -14 0 24Q-7 -14 0 -23', gradient(c, 0, -23, 0, 24, ['#fff', '#ffe36b', '#ff8b13', '#ff2a0000']), '#ffb21c');
+      shape(c, 'M0 -21Q3 -13 0 14Q-3 -13 0 -21', '#fff8d2');
+    });
+    texture(scene, 'plasma', 30, 78, c => {
+      c.shadowBlur = 16;
+      c.shadowColor = '#23eaff';
+      glow(c, 0, 0, 24, ['#ffffff', '#43eaffaa', '#00a9ff22', '#00a9ff00']);
+      shape(c, 'M0 -38Q10 -20 6 0Q10 20 0 38Q-10 20 -6 0Q-10 -20 0 -38Z', '#dfffff', '#36eaff', 1.4);
+      shape(c, 'M0 -32Q4 -12 2 0Q4 12 0 32Q-4 12 -2 0Q-4 -12 0 -32Z', '#fff');
+    });
+    texture(scene, 'missile', 24, 44, c => {
+      c.shadowBlur = 9;
+      c.shadowColor = '#ff6b2a';
+      shape(c, 'M0 -21L7 -9L6 11L3 17L0 21L-3 17L-6 11L-7 -9Z', gradient(c, -6, -8, 7, 12, ['#ffe8a8', '#ff7a31', '#b91e31']), '#5b1724', 1.2);
+      shape(c, 'M0 -15L3 -6L2 10L0 15L-2 10L-3 -6Z', '#fff4b5');
+      shape(c, 'M-7 3L-12 11L-4 9M7 3L12 11L4 9', null, '#ffbb43', 2);
+    });
     texture(scene, 'bullet', 30, 30, c => {
       glow(c, 0, 0, 15, ['#fff', '#ffcc20', '#ff5614af', '#ff240000']);
       glow(c, 0, 0, 7.5, ['#fff', '#ffffd6', '#ffda38', '#ff3a11', '#a41025']);
