@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#102737">
+  <title>苍穹突击 · SKY STRIKE</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="vendor/phaser.min.js"></script>
+  <script defer src="art.js"></script>
+  <script defer src="scenery.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <main id="game" aria-label="苍穹突击">
+    <div id="world"></div>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 70 46" aria-hidden="true"><path fill="#ffbd3d" d="M35 0 45 29 35 23 25 29Z M1 9 26 16 23 24 8 19Z M69 9 44 16 47 24 62 19Z"/><path fill="#fff" d="M11 23 22 27 20 32 15 30Z M59 23 48 27 50 32 55 30Z M35 28 44 34 35 45 26 34Z"/></svg>
+        <div><h1>苍穹突击</h1><small>SKY STRIKE</small></div>
+      </div>
+      <div class="stage"><span id="stage">STAGE 01</span><b id="area">碧潮群岛</b></div>
+      <nav aria-label="游戏控制">
+        <button data-tip="关闭音效" aria-label="关闭音效" id="sound"><img src="icons/volume-2.svg" alt=""></button>
+        <button data-tip="暂停" aria-label="暂停" id="pause"><img src="icons/pause.svg" alt=""></button>
+        <button data-tip="全屏" aria-label="全屏" id="fullscreen"><img src="icons/maximize.svg" alt=""></button>
+      </nav>
+    </header>
+    <section class="scoreboard" aria-label="分数">
+      <div><span>得分</span><strong id="score">0000000</strong></div>
+      <div class="best"><img src="icons/trophy.svg" alt="最高分"><strong id="best">0000000</strong></div>
+    </section>
+    <div id="boss" hidden><span id="boss-name"></span><div><i></i></div></div>
+    <div id="notice" role="status" hidden></div>
+    <footer>
+      <div class="meters">
+        <div id="lives" aria-label="剩余战机"><img alt=""><img alt=""><img alt=""></div>
+        <div class="power"><img src="icons/zap.svg" alt="火力"><span id="level">LV.1</span><div id="pips"><i></i><i></i><i></i><i></i><i></i></div></div>
+      </div>
+      <button id="bomb" aria-label="释放全屏炸弹" data-tip="释放全屏炸弹"><img src="icons/bomb.svg" alt=""><b id="stock">3</b></button>
+    </footer>
+    <div id="overlay" hidden>
+      <div class="result">
+        <small id="caption"></small>
+        <h2 id="title"></h2>
+        <div id="total"></div>
+        <div class="actions">
+          <button id="resume"><img src="icons/play.svg" alt="">继续游戏</button>
+          <button id="restart" aria-label="重新开始" data-tip="重新开始"><img src="icons/rotate-ccw.svg" alt=""><span>再来一次</span></button>
+        </div>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
